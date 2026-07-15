@@ -1,13 +1,12 @@
-from .InterpQueryPoints import InterpQueryPoints
+from .InterpQueryPoints import InterpQueryPoints, MappingPoints
 
 
 import numpy as np
 import numpy.typing as npt
-from typing import Any, Literal
+from typing import Any
 from datetime import datetime
 
-
-class InterpGrid(InterpQueryPoints):
+class LatLonGrid(InterpQueryPoints):
     """
     Grid of interpolated query points
     """
@@ -17,10 +16,6 @@ class InterpGrid(InterpQueryPoints):
         x_dim: npt.NDArray[np.floating[Any]],
         y_dim: npt.NDArray[np.floating[Any]],
         date: datetime,
-        projection: Literal[
-            "equirectangular", "transversemercator"
-        ] = "equirectangular",
-        projection_params: dict[str, float] = {},
     ):
         """
         x: n-array of x axis values
@@ -34,13 +29,7 @@ class InterpGrid(InterpQueryPoints):
         self.y_dim = y_dim
         self.date = date
 
-        y, x = np.meshgrid(y_dim, x_dim)
-        super().__init__(x, y, [date] * x.size, projection, projection_params)
+        self.lons, self.lats = np.meshgrid(y_dim, x_dim)
 
-    def params(self):
-        return {
-            "x": self.x_dim,
-            "y": self.y_dim,
-            "t": self.date,
-            "projection": self.projection,
-        }
+    def to_mapping_points(self):
+        return MappingPoints(self.lats, self.lons, np.full(self.lats.shape, self.date))
