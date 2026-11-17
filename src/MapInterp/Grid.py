@@ -27,7 +27,7 @@ class LatLonGrid(InterpQueryPoints):
         """
         self.x_dim = x_dim
         self.y_dim = y_dim
-        self.date = date
+        self.date = np.datetime64(date)
 
         self.lons, self.lats = np.meshgrid(y_dim, x_dim)
 
