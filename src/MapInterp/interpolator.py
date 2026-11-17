@@ -4,7 +4,7 @@ from multiprocessing import JoinableQueue, Manager, Process
 from multiprocessing.managers import ListProxy
 
 from .mapping import MappedProduct
-from .InterpQueryPoints import MappingPoint, MappingPoints
+from .interp_query_points import MappingPoint, MappingPoints
 from .data_source import DataSource, DataSourceRequest
 
 

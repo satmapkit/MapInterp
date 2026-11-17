@@ -1,4 +1,4 @@
-from .InterpQueryPoints import InterpQueryPoints, MappingPoints
+from .interp_query_points import InterpQueryPoints, MappingPoints
 
 
 import numpy as np
