@@ -3,7 +3,7 @@ from abc import abstractmethod, ABC
 from dataclasses import dataclass
 from multiprocessing import JoinableQueue, Process
 
-from .interp_query_points import MappingPoints
+from .mapping_points import MappingPoints
 
 # data
 @dataclass(frozen=True)

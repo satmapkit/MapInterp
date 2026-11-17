@@ -2,7 +2,7 @@ import xarray as xr
 from abc import abstractmethod, ABC
 from dataclasses import dataclass
 
-from .interp_query_points import MappingPoints
+from .mapping_points import MappingPoints
 
 @dataclass
 class MappedProduct(ABC):
