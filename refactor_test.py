@@ -8,7 +8,7 @@ from numpy.typing import NDArray
 import xarray as xr
 
 from MapInterp.InterpQueryPoints import MappingPoint, MappingPoints
-from MapInterp.Interpolator import Mapper, do_mapping
+from MapInterp.interpolator import Mapper, do_mapping
 from MapInterp.data_source import DataSource, DataSourceRequest
 from MapInterp.mapping import MappedProduct
 
