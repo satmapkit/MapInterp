@@ -5,10 +5,10 @@ from dataclasses import dataclass
 from .mapping_points import MappingPoints
 
 @dataclass
-class MappedProduct(ABC):
+class MappedProduct[S: tuple[int, ...]](ABC):
     """Mapped product at all desired points"""
 
-    points: MappingPoints
+    points: MappingPoints[S]
 
     @abstractmethod
     def to_dataset(self) -> xr.Dataset:
