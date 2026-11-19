@@ -1,35 +1,16 @@
 from datetime import timedelta, datetime
 import matplotlib.pyplot as plt
 import numpy as np
-from dataclasses import dataclass
 import xarray as xr
 
 from MapInterp.oceandb_source import IndexedAlongTrackSource
 from MapInterp.grid import LatLonGrid
 from MapInterp.interpolator import do_mapping, Mapper
 from MapInterp.mapping_points import MappingPoint, MappingPoints
-from MapInterp.mapping import MappedProduct
+from MapInterp.mapping import GriddedProduct
 from MapInterp.data_source import DataSourceRequest
 
-@dataclass
-class ScalarProduct(MappedProduct):
-    values: np.ndarray
-
-    def __str__(self) -> str:
-        return str(self.values)
-
-    def to_dataset(self) -> xr.Dataset:
-        return xr.Dataset(
-            data_vars={"values": ("point", self.values.ravel())},
-            coords={
-                "point": np.arange(self.values.size),
-                "latitude": ("point", self.points.latitudes.ravel()),
-                "longitude": ("point", self.points.longitudes.ravel()),
-                "date_time": ("point", self.points.date_times.ravel()),
-            },
-        )
-
-class AvgMapper(Mapper[float, ScalarProduct]):
+class AvgMapper(Mapper[float, GriddedProduct]):
     def __init__(self, jobs: int, var: str):
         super().__init__(jobs)
         self.var = var
@@ -44,10 +25,12 @@ class AvgMapper(Mapper[float, ScalarProduct]):
 
     def finalize(
         self, points: MappingPoints[tuple[int, ...]], data: list[float | None]
-    ) -> ScalarProduct:
-        return ScalarProduct(
+    ) -> GriddedProduct:
+        return GriddedProduct(
             points,
-            np.array([np.nan if x is None else x for x in data], dtype=np.float64),
+            xr.Dataset(data_vars={
+                self.var: ("point", np.array([np.nan if x is None else x for x in data], dtype=np.float64)),
+            })
         )
 
 class GaussKernMapper(AvgMapper):
@@ -83,13 +66,15 @@ def main():
             source,
             mapper,
             grid.to_mapping_points()
-        )
+        ).to_dataset(["sla_filtered"])
+        sla = out["sla_filtered"].to_numpy().squeeze()
+        print(sla.shape)
 
         fig, ax = plt.subplots()
         mesh = ax.pcolormesh(
             grid.lons,
             grid.lats,
-            out.values.reshape(grid.lats.shape),
+            sla,
             shading="auto",
             cmap="RdBu_r",
         )
@@ -97,7 +82,7 @@ def main():
         ax.set(
             xlabel="Longitude (°)",
             ylabel="Latitude (°)",
-            title=f"Along-track mean — {date:%Y-%m-%d}, {title}",
+            title=f"Along-track {date:%Y-%m-%d}, {title}",
         )
         fig.tight_layout()
     plt.show()
