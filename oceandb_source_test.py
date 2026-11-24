@@ -1,28 +1,42 @@
-from datetime import timedelta, datetime
+import time
+from datetime import datetime, timedelta
+
 import matplotlib.pyplot as plt
 import numpy as np
 import xarray as xr
-import time
 
-from MapInterp.oceandb_source import RadiusIndexedAlongTrackSource, RadiusAlongTrackRequest, NearestAlongTrackRequest, NearestIndexedAlongTrackSource
 from MapInterp.grid import LatLonGrid
-from MapInterp.interpolator import do_mapping, Mapper
-from MapInterp.mapping_points import MappingPoint, MappingPoints
+from MapInterp.interpolator import Mapper, do_mapping
 from MapInterp.mapping import GriddedProduct
+from MapInterp.mapping_points import MappingPoint, MappingPoints
+from MapInterp.oceandb_source import (NearestAlongTrackRequest,
+                                      NearestIndexedAlongTrackSource,
+                                      RadiusAlongTrackRequest,
+                                      RadiusIndexedAlongTrackSource)
+
 
 class ScalarMapper(Mapper[float, GriddedProduct]):
     def __init__(self, jobs: int, var: str):
         super().__init__(jobs)
         self.var = var
+
     def finalize(
         self, points: MappingPoints[tuple[int, ...]], data: list[float | None]
     ) -> GriddedProduct:
         return GriddedProduct(
             points,
-            xr.Dataset(data_vars={
-                self.var: ("point", np.array([np.nan if x is None else x for x in data], dtype=np.float64)),
-            })
+            xr.Dataset(
+                data_vars={
+                    self.var: (
+                        "point",
+                        np.array(
+                            [np.nan if x is None else x for x in data], dtype=np.float64
+                        ),
+                    ),
+                }
+            ),
         )
+
 
 class AvgMapper(ScalarMapper):
 
@@ -48,9 +62,10 @@ class GaussKernMapper(AvgMapper):
         )
 
     def map(self, mappingPoint: MappingPoint, data: xr.Dataset) -> float:
-        weights = np.exp(-data["distance"]**2 / 100_000**2)
+        weights = np.exp(-data["distance"] ** 2 / 100_000**2)
         weights /= np.sum(weights)
         return np.sum(data[self.var] * weights)
+
 
 class NearestMapper(ScalarMapper):
     def request(self) -> NearestAlongTrackRequest:
@@ -60,11 +75,11 @@ class NearestMapper(ScalarMapper):
             time_window=timedelta(days=4),
             n_points=1,
         )
+
     def map(self, mappingPoint: MappingPoint, data: xr.Dataset) -> float:
         if len(data[self.var]) > 0:
             return float(data[self.var][0])
         return np.nan
-
 
 
 def main():
@@ -76,18 +91,16 @@ def main():
     date = datetime(2020, 1, 13)
     grid = LatLonGrid(lat, lon, date)
 
-    for source, mapper,title in [
-            (source_radius, GaussKernMapper(4, "sla_filtered"), "gaussian kernel"),
-            (source_radius, AvgMapper(4, "sla_filtered"), "naive average"),
-            (source_nearest, NearestMapper(4, "sla_filtered"), "nearest neighbor"),
-                   ]:
+    for source, mapper, title in [
+        (source_radius, GaussKernMapper(4, "sla_filtered"), "gaussian kernel"),
+        (source_radius, AvgMapper(4, "sla_filtered"), "naive average"),
+        (source_nearest, NearestMapper(4, "sla_filtered"), "nearest neighbor"),
+    ]:
 
         t1 = time.time()
-        out = do_mapping(
-            source,
-            mapper,
-            grid.to_mapping_points()
-        ).to_dataset(["sla_filtered"])
+        out = do_mapping(source, mapper, grid.to_mapping_points()).to_dataset(
+            ["sla_filtered"]
+        )
         sla = out["sla_filtered"].to_numpy().squeeze()
         t2 = time.time() - t1
 
@@ -107,6 +120,7 @@ def main():
         )
         fig.tight_layout()
     plt.show()
+
 
 if __name__ == "__main__":
     main()
