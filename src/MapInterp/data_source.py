@@ -1,16 +1,16 @@
-import xarray as xr
-from abc import abstractmethod, ABC
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from multiprocessing import JoinableQueue, Process
 
+import xarray as xr
+
 from .mapping_points import MappingPoints
+
 
 # data
 @dataclass(frozen=True)
 class DataSourceRequest(ABC):
     variables: list[str]
-
-
 
 
 # processing
@@ -33,5 +33,3 @@ class DataSource(ABC):
 
         Returns list of processes produced.
         """
-
-

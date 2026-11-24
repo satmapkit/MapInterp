@@ -1,11 +1,12 @@
-from .interp_query_points import InterpQueryPoints
-from .mapping_points import MappingPoints
-
+from datetime import datetime
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
-from typing import Any
-from datetime import datetime
+
+from .interp_query_points import InterpQueryPoints
+from .mapping_points import MappingPoints
+
 
 class LatLonGrid(InterpQueryPoints):
     """

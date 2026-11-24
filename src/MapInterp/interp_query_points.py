@@ -1,11 +1,10 @@
-import numpy as np
-from typing import Any, Literal
+from abc import ABC, abstractmethod
 from datetime import datetime
-from abc import abstractmethod, ABC
+from typing import Any, Literal
 
-from OceanDB.utils.projections import (
-    spherical_transverse_mercator_to_latitude_longitude,
-)
+import numpy as np
+from OceanDB.utils.projections import \
+    spherical_transverse_mercator_to_latitude_longitude
 
 from .mapping_points import MappingPoints
 
@@ -43,9 +42,9 @@ class TransverseMercatorPoints[S: tuple[int, ...]](InterpQueryPoints):
 
     def to_mapping_points(self) -> MappingPoints[S]:
 
-        lats, lons = spherical_transverse_mercator_to_latitude_longitude(self.x, self.y, self.lon0)
+        lats, lons = spherical_transverse_mercator_to_latitude_longitude(
+            self.x, self.y, self.lon0
+        )
         return MappingPoints(
-                latitudes=lats,
-                longitudes=lons,
-                date_times=np.array(self.dates)
-            )
+            latitudes=lats, longitudes=lons, date_times=np.array(self.dates)
+        )

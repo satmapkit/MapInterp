@@ -1,12 +1,13 @@
-import xarray as xr
-from abc import abstractmethod, ABC
+from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+import xarray as xr
 
 from .mapping_points import MappingPoints
+
 
 @dataclass
 class MappedProduct[S: tuple[int, ...]](ABC):
@@ -63,7 +64,9 @@ class GriddedProduct[S: tuple[int, ...]](MappedProduct[S]):
             if not np.isfinite(axis).all() or not (
                 np.all(steps > 0) or np.all(steps < 0)
             ):
-                raise ValueError("Coordinate axes must be finite and strictly monotonic")
+                raise ValueError(
+                    "Coordinate axes must be finite and strictly monotonic"
+                )
         # shortcut: one map per export; add time stacking when exporting time series.
         if (
             not np.issubdtype(time.dtype, np.datetime64)
@@ -94,11 +97,13 @@ class GriddedProduct[S: tuple[int, ...]](MappedProduct[S]):
             coords={
                 "time": ("time", time.ravel()[:1], {"standard_name": "time"}),
                 "latitude": (
-                    "latitude", lat[:, 0],
+                    "latitude",
+                    lat[:, 0],
                     {"standard_name": "latitude", "units": "degrees_north"},
                 ),
                 "longitude": (
-                    "longitude", lon[0, :],
+                    "longitude",
+                    lon[0, :],
                     {"standard_name": "longitude", "units": "degrees_east"},
                 ),
             },

@@ -9,12 +9,12 @@ from multiprocessing import Process
 from multiprocessing.queues import JoinableQueue
 
 import numpy as np
-from numpy.typing import NDArray
 import xarray as xr
-
+from numpy.typing import NDArray
 from OceanDB.along_track_missions import Mission
 from OceanDB.data_access.indexed_along_track import IndexedAlongTrackBackend
-from OceanDB.schemas.along_track_schema import along_track_fields, along_track_schema
+from OceanDB.schemas.along_track_schema import (along_track_fields,
+                                                along_track_schema)
 
 from .data_source import DataSource, DataSourceRequest
 from .mapping_points import MappingPoints

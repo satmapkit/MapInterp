@@ -1,11 +1,12 @@
 from abc import ABC, abstractmethod
-import xarray as xr
 from multiprocessing import JoinableQueue, Manager, Process
 from multiprocessing.managers import ListProxy
 
+import xarray as xr
+
+from .data_source import DataSource, DataSourceRequest
 from .mapping import MappedProduct
 from .mapping_points import MappingPoint, MappingPoints
-from .data_source import DataSource, DataSourceRequest
 
 
 class Mapper[I, K: MappedProduct](ABC):
