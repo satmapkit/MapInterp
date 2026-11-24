@@ -32,7 +32,7 @@ class ScalarProduct(MappedProduct):
         )
 
 
-class TestSource(DataSource):
+class TestSource(DataSource[DataSourceRequest]):
     jobs: int
 
     def __init__(self, jobs: int) -> None:

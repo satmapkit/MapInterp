@@ -3,21 +3,23 @@ import matplotlib.pyplot as plt
 import numpy as np
 import xarray as xr
 
-from MapInterp.oceandb_source import IndexedAlongTrackSource
+from MapInterp.oceandb_source import IndexedAlongTrackSource, RadiusAlongTrackRequest
 from MapInterp.grid import LatLonGrid
 from MapInterp.interpolator import do_mapping, Mapper
 from MapInterp.mapping_points import MappingPoint, MappingPoints
 from MapInterp.mapping import GriddedProduct
-from MapInterp.data_source import DataSourceRequest
 
 class AvgMapper(Mapper[float, GriddedProduct]):
     def __init__(self, jobs: int, var: str):
         super().__init__(jobs)
         self.var = var
 
-    def request(self) -> DataSourceRequest:
-        return DataSourceRequest(
-            [self.var],
+    def request(self) -> RadiusAlongTrackRequest:
+        return RadiusAlongTrackRequest(
+            variables=[self.var],
+            missions=None,
+            radius=100_000,
+            time_window=timedelta(days=4),
         )
 
     def map(self, mappingPoint: MappingPoint, data: xr.Dataset) -> float:
@@ -34,9 +36,12 @@ class AvgMapper(Mapper[float, GriddedProduct]):
         )
 
 class GaussKernMapper(AvgMapper):
-    def request(self) -> DataSourceRequest:
-        return DataSourceRequest(
-            [self.var, "distance"],
+    def request(self) -> RadiusAlongTrackRequest:
+        return RadiusAlongTrackRequest(
+            variables=[self.var, "distance"],
+            missions=None,
+            radius=100_000,
+            time_window=timedelta(days=4),
         )
 
     def map(self, mappingPoint: MappingPoint, data: xr.Dataset) -> float:
@@ -48,8 +53,6 @@ class GaussKernMapper(AvgMapper):
 
 def main():
     source = IndexedAlongTrackSource(
-            radius=100_000,
-            time_window=timedelta(days=4),
             n_jobs=8,
     )
 

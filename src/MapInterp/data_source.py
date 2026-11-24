@@ -14,15 +14,15 @@ class DataSourceRequest(ABC):
 
 
 # processing
-class DataSource(ABC):
+class DataSource[R: DataSourceRequest](ABC):
     @abstractmethod
-    def supports(self, request: DataSourceRequest) -> bool: ...
+    def supports(self, request: R) -> bool: ...
 
     @abstractmethod
     def fetch_producers(
         self,
         queue: JoinableQueue[tuple[int, xr.Dataset]],
-        request: DataSourceRequest,
+        request: R,
         points: MappingPoints,
     ) -> list[Process]:
         """

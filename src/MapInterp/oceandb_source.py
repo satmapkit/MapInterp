@@ -21,7 +21,18 @@ from .mapping_points import MappingPoints
 
 
 @dataclass(frozen=True)
-class IndexedAlongTrackSource(DataSource):
+class AlongTrackRequest(DataSourceRequest):
+    time_window: timedelta
+    missions: list[Mission] | None
+
+
+@dataclass(frozen=True)
+class RadiusAlongTrackRequest(AlongTrackRequest):
+    radius: float
+
+
+@dataclass(frozen=True)
+class IndexedAlongTrackSource(DataSource[RadiusAlongTrackRequest]):
     """Read nearby observations using a caller-owned indexed backend.
 
     :param backend: Reusable backend; only one stream may be active at a time.
@@ -31,12 +42,9 @@ class IndexedAlongTrackSource(DataSource):
     :param missions: Mission filter, or ``None`` for all missions.
     """
 
-    radius: float
-    time_window: timedelta
     n_jobs: int = 4
-    missions: list[Mission] | None = None
 
-    def supports(self, request: DataSourceRequest) -> bool:
+    def supports(self, request: RadiusAlongTrackRequest) -> bool:
         """Return whether a nonempty request contains only along-track fields.
 
         :param request: Requested variables.
@@ -49,7 +57,7 @@ class IndexedAlongTrackSource(DataSource):
     def produce(
         self,
         queue: JoinableQueue[tuple[int, xr.Dataset]],
-        request: DataSourceRequest,
+        request: RadiusAlongTrackRequest,
         points: MappingPoints[tuple[int, ...]],
     ) -> None:
         """Queue scaled observations using the backend in the calling process.
@@ -77,9 +85,9 @@ class IndexedAlongTrackSource(DataSource):
                 latitudes,
                 longitudes,
                 dates,
-                self.radius,
-                self.time_window,
-                self.missions,
+                request.radius,
+                request.time_window,
+                request.missions,
                 n_jobs=self.n_jobs,
             )
         ) as stream:
