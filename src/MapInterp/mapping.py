@@ -75,6 +75,9 @@ class GriddedProduct[S: tuple[int, ...]](MappedProduct[S]):
         ):
             raise ValueError("Expected one valid target time for the entire grid")
 
+        scale_factor = np.float64(0.0001)
+        fill_value = np.int32(-2147483647)
+        limits = np.iinfo(np.int32)
         data_vars: dict[str, xr.DataArray] = {}
         for name in names:
             if name not in self.values.data_vars:
@@ -86,10 +89,28 @@ class GriddedProduct[S: tuple[int, ...]](MappedProduct[S]):
                 raise ValueError(f"{name!r} must contain one value per mapping point")
             if field.dtype.kind not in "iuf":
                 raise ValueError(f"{name!r} must contain real numeric values")
+            if any(
+                attr in field.attrs
+                for attr in ("scale_factor", "add_offset", "_FillValue")
+            ):
+                raise ValueError(f"{name!r} must not carry packed-value attributes")
+            data = field.astype(np.float64).data
+            with np.errstate(over="ignore", invalid="ignore"):
+                packed = np.rint(data / scale_factor)
+            if np.any(
+                np.isinf(packed)
+                | (packed < limits.min)
+                | (packed > limits.max)
+                | (packed == fill_value)
+            ):
+                raise ValueError(f"{name!r} cannot be represented by PUM SLA packing")
             data_vars[name] = xr.DataArray(
-                field.data.reshape(1, *lat.shape),
+                data.reshape(1, *lat.shape),
                 dims=("time", "latitude", "longitude"),
                 attrs=field.attrs,
+            )
+            data_vars[name].encoding.update(
+                dtype="int32", scale_factor=scale_factor, _FillValue=fill_value
             )
 
         # we expect all times to be equal across the queries.
@@ -116,8 +137,11 @@ class GriddedProduct[S: tuple[int, ...]](MappedProduct[S]):
         dataset.time.encoding.update(
             units="days since 1950-01-01 00:00:00",
             calendar="gregorian",
-            dtype="float64",
+            dtype="float32",
+            _FillValue=None,
         )
+        for coordinate in ("latitude", "longitude"):
+            dataset[coordinate].encoding.update(dtype="float32", _FillValue=None)
         return dataset
 
     def to_netcdf(self, path: str | Path, *, variables: Sequence[str]) -> None:
