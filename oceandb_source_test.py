@@ -68,17 +68,20 @@ class GaussKernMapper(AvgMapper):
 
 
 class NearestMapper(ScalarMapper):
+    def __init__(self, point: int, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.point = point
     def request(self) -> NearestAlongTrackRequest:
         return NearestAlongTrackRequest(
             variables=[self.var],
             missions=None,
             time_window=timedelta(days=4),
-            n_points=1,
+            n_points=self.point+1,
         )
 
     def map(self, mappingPoint: MappingPoint, data: xr.Dataset) -> float:
         if len(data[self.var]) > 0:
-            return float(data[self.var][0])
+            return float(data[self.var][-1])
         return np.nan
 
 
@@ -92,17 +95,22 @@ def main():
     grid = LatLonGrid(lat, lon, date)
 
     for source, mapper, title in [
-        (source_radius, GaussKernMapper(4, "sla_filtered"), "gaussian kernel"),
-        (source_radius, AvgMapper(4, "sla_filtered"), "naive average"),
-        (source_nearest, NearestMapper(4, "sla_filtered"), "nearest neighbor"),
+        # (source_radius, GaussKernMapper(4, "sla_filtered"), "gaussian kernel"),
+        # (source_radius, AvgMapper(4, "sla_filtered"), "naive average"),
+        (source_nearest, NearestMapper(0, 4, "sla_filtered"), "nearest neighbor"),
+        (source_nearest, NearestMapper(20, 4, "sla_filtered"), "20th nearest neighbor"),
+        (source_nearest, NearestMapper(40, 4, "sla_filtered"), "40th nearest neighbor"),
+        (source_nearest, NearestMapper(80, 4, "sla_filtered"), "80th nearest neighbor"),
     ]:
 
+        print(f"mapping {title}...", end="")
         t1 = time.time()
         out = do_mapping(source, mapper, grid.to_mapping_points()).to_dataset(
             ["sla_filtered"]
         )
         sla = out["sla_filtered"].to_numpy().squeeze()
         t2 = time.time() - t1
+        print("done")
 
         fig, ax = plt.subplots()
         mesh = ax.pcolormesh(
