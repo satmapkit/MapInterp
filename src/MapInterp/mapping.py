@@ -92,10 +92,14 @@ class GriddedProduct[S: tuple[int, ...]](MappedProduct[S]):
                 attrs=field.attrs,
             )
 
+        # we expect all times to be equal across the queries.
+        # thus, we need only save a single time in the dataset.
+        single_time =  time.ravel()[:1].astype("datetime64[ns]")
+
         dataset = xr.Dataset(
             data_vars=data_vars,
             coords={
-                "time": ("time", time.ravel()[:1], {"standard_name": "time"}),
+                "time": ("time", single_time, {"standard_name": "time"}),
                 "latitude": (
                     "latitude",
                     lat[:, 0],
