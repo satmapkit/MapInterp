@@ -145,5 +145,6 @@ class NearestIndexedAlongTrackSource(IndexedAlongTrackSource[NearestAlongTrackRe
             dates,
             request.time_window,
             request.missions,
+            n_points = request.n_points,
             n_jobs=self.n_jobs,
         )
