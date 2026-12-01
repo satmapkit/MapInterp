@@ -12,25 +12,17 @@ from MapInterp.mapping_points import MappingPoint, MappingPoints
 from MapInterp.oceandb_source import (
     NearestAlongTrackRequest,
     NearestIndexedAlongTrackSource,
+    RadiusAlongTrackRequest,
+    RadiusIndexedAlongTrackSource,
 )
 
 
-class NearestSlaMapper(Mapper[float, GriddedProduct[tuple[int, ...]]]):
+class SlaMapper(Mapper[float, GriddedProduct[tuple[int, ...]]]):
+    mapping_method: str
+
     def __init__(self, time_window: timedelta, n_jobs: int):
         super().__init__(n_jobs)
         self.time_window = time_window
-
-    def request(self) -> NearestAlongTrackRequest:
-        return NearestAlongTrackRequest(
-            variables=["sla_filtered"],
-            missions=None,
-            time_window=self.time_window,
-            n_points=3,  # Backend returns three ranked neighbors; use the first.
-        )
-
-    def map(self, mappingPoint: MappingPoint, data: xr.Dataset) -> float:
-        values = data["sla_filtered"].to_numpy()
-        return float(values[0]) if values.size else np.nan
 
     def finalize(
         self,
@@ -54,12 +46,67 @@ class NearestSlaMapper(Mapper[float, GriddedProduct[tuple[int, ...]]]):
                     ),
                 },
                 attrs={
-                    "mapping_method": "spatial nearest neighbor",
+                    "mapping_method": self.mapping_method,
                     "input_variable": "sla_filtered",
                     "time_window_half_width_days": self.time_window.days,
                 },
             ),
         )
+
+
+class NearestSlaMapper(SlaMapper):
+    mapping_method = "spatial nearest neighbor"
+
+    def request(self) -> NearestAlongTrackRequest:
+        return NearestAlongTrackRequest(
+            variables=["sla_filtered"],
+            missions=None,
+            time_window=self.time_window,
+            n_points=3,
+        )
+
+    def map(self, mappingPoint: MappingPoint, data: xr.Dataset) -> float:
+        values = data["sla_filtered"].to_numpy()
+        return float(values[0]) if values.size else np.nan
+
+
+class GaussianSlaMapper(SlaMapper):
+    mapping_method = "Gaussian kernel"
+
+    def __init__(self, time_window: timedelta, n_jobs: int, radius: float):
+        super().__init__(time_window, n_jobs)
+        if not np.isfinite(radius) or radius <= 0:
+            raise ValueError("Gaussian radius must be finite and positive")
+        self.radius = radius
+
+    def request(self) -> RadiusAlongTrackRequest:
+        return RadiusAlongTrackRequest(
+            variables=["sla_filtered", "distance"],
+            missions=None,
+            time_window=self.time_window,
+            radius=self.radius,
+        )
+
+    def map(self, mappingPoint: MappingPoint, data: xr.Dataset) -> float:
+        values = data["sla_filtered"].to_numpy()
+        distances = data["distance"].to_numpy()
+        valid = np.isfinite(values) & np.isfinite(distances)
+        if not np.any(valid):
+            return np.nan
+        weights = np.exp(-(distances[valid] / self.radius) ** 2)
+        return float(np.sum(values[valid] * weights) / np.sum(weights))
+
+    def finalize(
+        self,
+        points: MappingPoints[tuple[int, ...]],
+        data: list[float | None],
+    ) -> GriddedProduct[tuple[int, ...]]:
+        product = super().finalize(points, data)
+        product.values.attrs.update(
+            radius_m=self.radius,
+            kernel="exp(-(distance/radius_m)**2)",
+        )
+        return product
 
 
 def load_sla(path: Path, lat_range: tuple[float, float], lon_range: tuple[float, float]) -> xr.DataArray:
@@ -97,8 +144,13 @@ def load_sla(path: Path, lat_range: tuple[float, float], lon_range: tuple[float,
         return sla.load()
 
 
-def nn_mapping(l4_data: xr.DataArray, mapping_filename: Path) -> None:
-    print("doing nn mapping")
+def map_sla(
+    l4_data: xr.DataArray,
+    mapping_filename: Path,
+    mapper: SlaMapper,
+    source: NearestIndexedAlongTrackSource | RadiusIndexedAlongTrackSource,
+) -> None:
+    print(f"doing {mapper.mapping_method} mapping")
     date = l4_data.time.to_numpy()[0].astype("datetime64[us]").item()
 
     grid = LatLonGrid(
@@ -107,67 +159,79 @@ def nn_mapping(l4_data: xr.DataArray, mapping_filename: Path) -> None:
         date,
     )
     mapped_data = do_mapping(
-        NearestIndexedAlongTrackSource(n_jobs=4),
-        NearestSlaMapper(timedelta(days=4), n_jobs=4),
+        source,
+        mapper,
         grid.to_mapping_points(),
     )
     print("done. saving")
     mapped_data.to_netcdf(mapping_filename, variables=["sla"])
     print("done")
 
-def compare_graphs(l4_data: xr.DataArray, mapping_filename: Path, lat_range: tuple[float,float], lon_range: tuple[float,float]) -> None:
+def compare_graphs(l4_data: xr.DataArray, mapping_filename: Path, gaussian_filename: Path, lat_range: tuple[float,float], lon_range: tuple[float,float]) -> None:
     mapped_data = load_sla(mapping_filename, lat_range, lon_range)
-    # l4_data, mapped_data = xr.align(l4_data, mapped_data, join="exact")
+    gaussian_data = load_sla(gaussian_filename, lat_range, lon_range)
     date = l4_data.time.to_numpy()[0].astype("datetime64[us]").item()
 
-    l4_data = l4_data.isel(time=0, drop=True)
-    mapped_data = mapped_data.isel(time=0, drop=True)
-
-    # common = np.isfinite(l4_data) & np.isfinite(mapped_data)
-    # if not bool(common.any()):
-    #     raise ValueError("No overlapping finite SLA values to compare")
-    #
-    # l4_data = l4_data.where(common)
-    # mapped_data = mapped_data.where(common)
-    residual = mapped_data - l4_data
+    fields = xr.align(
+        l4_data.isel(time=0, drop=True),
+        mapped_data.isel(time=0, drop=True),
+        gaussian_data.isel(time=0, drop=True),
+        join="exact",
+    )
+    labels = ("L4", "NN", "Gaussian")
+    residuals = [
+        row - column
+        for i, row in enumerate(fields)
+        for j, column in enumerate(fields)
+        if i != j
+    ]
 
     max_sla = max(
-        float(abs(l4_data).max()),
-        float(abs(mapped_data).max()),
         0.0001,
+        *(float(abs(field).max().fillna(0)) for field in fields),
     )
-    residual_limit = max(float(abs(residual).max()), 0.0001)
+    residual_limit = max(
+        0.0001,
+        *(float(abs(residual).max().fillna(0)) for residual in residuals),
+    )
 
     fig, axes = plt.subplots(
-        1,
         3,
-        figsize=(18, 5),
+        3,
+        figsize=(18, 15),
         sharex=True,
         sharey=True,
         constrained_layout=True,
     )
-    panels = (
-        (l4_data, "Copernicus L4 SLA", max_sla),
-        (mapped_data, "MapInterp nearest-neighbor SLA", max_sla),
-        (residual, "Residual: NN − L4", residual_limit),
-    )
-    for ax, (field, title, limit) in zip(axes, panels, strict=True):
-        field.plot.pcolormesh(
-            ax=ax,
-            x="longitude",
-            y="latitude",
-            cmap="RdBu_r",
-            vmin=-limit,
-            vmax=limit,
-            cbar_kwargs={"label": "m"},
-        )
-        ax.set(
-            title=title,
-            xlabel="Longitude (degrees east)",
-            ylabel="Latitude (degrees north)",
-        )
+    for row in range(3):
+        for column in range(3):
+            if row == column:
+                field = fields[row]
+                title = f"{labels[row]} SLA"
+                limit = max_sla
+            else:
+                field = fields[row] - fields[column]
+                title = f"{labels[row]} − {labels[column]}"
+                limit = residual_limit
+            ax = axes[row, column]
+            field.plot.pcolormesh(
+                ax=ax,
+                x="longitude",
+                y="latitude",
+                cmap="RdBu_r",
+                vmin=-limit,
+                vmax=limit,
+                cbar_kwargs={"label": "m"},
+            )
+            ax.set(
+                title=title,
+                xlabel="Longitude (degrees east)",
+                ylabel="Latitude (degrees north)",
+            )
 
-    fig.suptitle(f"{date:%Y-%m-%d %H:%M:%S} UTC — common valid cells")
+    fig.suptitle(
+        f"{date:%Y-%m-%d %H:%M:%S} UTC — diagonal: SLA; off-diagonal: row − column"
+    )
     plt.show()
 
 def main(l4_filename: Path, mapping_filename: Path) -> None:
@@ -176,11 +240,29 @@ def main(l4_filename: Path, mapping_filename: Path) -> None:
     print("loading l4 gridded data")
     l4_data = load_sla(l4_filename, lat_range, lon_range)
     print("done")
-    if not mapping_filename.exists():
-        nn_mapping(l4_data, mapping_filename)
-    else:
-        print("file already created, not recreating it.")
-    compare_graphs(l4_data, mapping_filename, lat_range, lon_range)
+    gaussian_filename = mapping_filename.with_name(
+        f"{mapping_filename.stem}_gaussian.nc"
+    )
+    mappings = (
+        (
+            mapping_filename,
+            NearestSlaMapper(timedelta(days=4), n_jobs=4),
+            NearestIndexedAlongTrackSource(n_jobs=4),
+        ),
+        (
+            gaussian_filename,
+            GaussianSlaMapper(timedelta(days=4), n_jobs=4, radius=100_000),
+            RadiusIndexedAlongTrackSource(n_jobs=4),
+        ),
+    )
+    for filename, mapper, source in mappings:
+        if not filename.exists():
+            map_sla(l4_data, filename, mapper, source)
+        else:
+            print(f"{filename} already created, not recreating it.")
+    compare_graphs(
+        l4_data, mapping_filename, gaussian_filename, lat_range, lon_range
+    )
 
 
 
